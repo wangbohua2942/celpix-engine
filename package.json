@@ -1,0 +1,29 @@
+{
+  "name": "celpix-engine",
+  "version": "1.0.0",
+  "description": "Zero-dependency TypeScript sprite sheet utilities: uniform packing with foot alignment, 6 engine metadata exporters (Unity, Godot 4, Phaser 3, JSON Hash, Sparrow XML, CSS), grid guessing, 4-neighbor BFS sprite slicing, chroma keying, and FNF Sparrow XML parsing.",
+  "type": "module",
+  "main": "./dist/sprite-engine.js",
+  "types": "./dist/sprite-engine.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "sprite-sheet",
+    "gamedev",
+    "sparrow-xml",
+    "godot",
+    "unity",
+    "phaser",
+    "pixel-art",
+    "typescript"
+  ],
+  "homepage": "https://celpix.app/",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
