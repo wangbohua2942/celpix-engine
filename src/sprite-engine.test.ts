@@ -85,6 +85,16 @@ describe("generateAtlasMetadata", () => {
 
     const unity = JSON.parse(generateAtlasMetadata(plan, "unity", 10).content);
     expect(unity.textureImporter.sliceMode).toBe("GridByCellSize");
+    expect(unity.sprites[0].pivot).toEqual({ x: 0.5, y: 0.5 });
+
+    const feetPlan = computePackLayout(
+      [{ width: 32, height: 32, name: "a.png" }],
+      "horizontal",
+      0,
+      { align: "bottom-center" }
+    );
+    const unityFeet = JSON.parse(generateAtlasMetadata(feetPlan, "unity", 10).content);
+    expect(unityFeet.sprites[0].pivot).toEqual({ x: 0.5, y: 0 });
 
     const godot = generateAtlasMetadata(plan, "godot", 12);
     expect(godot.filename).toBe("celpix-frames.tres");
@@ -93,6 +103,7 @@ describe("generateAtlasMetadata", () => {
 
     const css = generateAtlasMetadata(plan, "css", 8);
     expect(css.content).toContain("steps(2)");
+    expect(css.content).toContain("to { background-position: -64px 0px; }");
 
     const sparrow = generateAtlasMetadata(plan, "sparrow", 24, "hero.png");
     expect(sparrow.filename).toBe("celpix-sparrow.xml");
@@ -113,6 +124,46 @@ describe("generateAtlasMetadata", () => {
     expect(walkXml.animations).toHaveLength(1);
     expect(walkXml.animations[0].prefix).toBe("walk");
     expect(walkXml.animations[0].frames).toHaveLength(2);
+  });
+
+  it("generates accurate CSS animations for horizontal+gap, vertical+gap, full grid, partial grid, and single frame", () => {
+    const fourFrames = [
+      { width: 64, height: 64, name: "f0.png" },
+      { width: 64, height: 64, name: "f1.png" },
+      { width: 64, height: 64, name: "f2.png" },
+      { width: 64, height: 64, name: "f3.png" },
+    ];
+
+    const hGap = computePackLayout(fourFrames, "horizontal", 4);
+    const hGapCss = generateAtlasMetadata(hGap, "css", 8).content;
+    expect(hGapCss).toContain("animation: celpix-play 0.50s steps(4) infinite;");
+    expect(hGapCss).toContain("to { background-position: -272px 0px; }");
+
+    const vGap = computePackLayout(fourFrames, "vertical", 4);
+    const vGapCss = generateAtlasMetadata(vGap, "css", 8).content;
+    expect(vGapCss).toContain("animation: celpix-play 0.50s steps(4) infinite;");
+    expect(vGapCss).toContain("to { background-position: 0px -272px; }");
+
+    const gridGap = computePackLayout(fourFrames, "grid", 4, { columns: 2 });
+    const gridGapCss = generateAtlasMetadata(gridGap, "css", 8).content;
+    expect(gridGapCss).toContain("animation: celpix-play 0.50s steps(1, end) infinite;");
+    expect(gridGapCss).toContain("0% { background-position: 0px 0px; }");
+    expect(gridGapCss).toContain("25% { background-position: -68px 0px; }");
+    expect(gridGapCss).toContain("50% { background-position: 0px -68px; }");
+    expect(gridGapCss).toContain("75% { background-position: -68px -68px; }");
+    expect(gridGapCss).toContain("100% { background-position: 0px 0px; }");
+
+    const fiveFrames = [...fourFrames, { width: 64, height: 64, name: "f4.png" }];
+    const partialGrid = computePackLayout(fiveFrames, "grid", 2, { columns: 3 });
+    const partialGridCss = generateAtlasMetadata(partialGrid, "css", 10).content;
+    expect(partialGridCss).toContain("animation: celpix-play 0.50s steps(1, end) infinite;");
+    expect(partialGridCss).toContain("80% { background-position: -66px -66px; }");
+    expect(partialGridCss).not.toContain("-132px -66px");
+
+    const single = computePackLayout([fourFrames[0]], "horizontal", 0);
+    const singleCss = generateAtlasMetadata(single, "css", 8).content;
+    expect(singleCss).toContain("background-position: 0px 0px;");
+    expect(singleCss).not.toContain("@keyframes");
   });
 });
 
