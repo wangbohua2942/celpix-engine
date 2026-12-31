@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   applyChromaKey,
   buildPlaybackSequence,
+  compareNatural,
   computeGridSlices,
   computePackLayout,
   detectSpriteBounds,
   generateAtlasMetadata,
   guessSpriteGrid,
   hexToRgb,
+  measureOpaqueBounds,
   parseSparrowXml,
   rgbToHex,
 } from "./sprite-engine.js";
@@ -239,5 +241,69 @@ describe("buildPlaybackSequence", () => {
     expect(buildPlaybackSequence(4, "once")).toEqual([0, 1, 2, 3]);
     expect(buildPlaybackSequence(4, "ping-pong")).toEqual([0, 1, 2, 3, 2, 1]);
     expect(buildPlaybackSequence(2, "ping-pong")).toEqual([0, 1]);
+  });
+});
+
+describe("batch-1 engine regressions", () => {
+  it("aligns same-size frames by opaque bounds, deduplicates names, and resets Sparrow counters per prefix", () => {
+    const mk = (y0: number, y1: number) => {
+      const buf = new Uint8ClampedArray(64 * 64 * 4);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = 16; x <= 47; x++) {
+          const o = (y * 64 + x) * 4;
+          buf[o] = 255;
+          buf[o + 3] = 255;
+        }
+      }
+      return measureOpaqueBounds(buf, 64, 64);
+    };
+    const plan = computePackLayout(
+      [
+        { width: 64, height: 64, name: "idle_0.png", bounds: mk(10, 50) },
+        { width: 64, height: 64, name: "idle_0.png", bounds: mk(4, 35) },
+        { width: 64, height: 64, name: "attack_0.png", bounds: mk(8, 48) },
+      ],
+      "horizontal",
+      0,
+      { align: "bottom-center" }
+    );
+    expect(plan.rects[0].drawY + plan.rects[0].cropH).toBe(64);
+    expect(plan.rects[1].drawY + plan.rects[1].cropH).toBe(64);
+    const hash = JSON.parse(generateAtlasMetadata(plan, "hash", 10).content);
+    expect(Object.keys(hash.frames)).toEqual(["idle_0.png", "idle_0_2.png", "attack_0.png"]);
+    expect(generateAtlasMetadata(plan, "godot", 10).content).toContain("filter_clip = true");
+    expect(generateAtlasMetadata(plan, "sparrow", 24).content.match(/name="[^"]+"/g)).toEqual([
+      'name="idle0000"',
+      'name="idle0001"',
+      'name="attack0000"',
+    ]);
+    expect(["walk_10.png", "walk_2.png", "walk_1.png"].sort(compareNatural)).toEqual([
+      "walk_1.png",
+      "walk_2.png",
+      "walk_10.png",
+    ]);
+  });
+
+  it("strips XML comments, separates Animate instances, and sorts FNF frames numerically", () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<TextureAtlas imagePath="bf &amp; gf.png">
+  <!-- <SubTexture name="COMMENTED0000" x="0" y="0" width="100" height="100"/> -->
+  <SubTexture name="BF idle dance instance 10002" x="200" y="0" width="100" height="100" frameX="8" flipX="true"/>
+  <SubTexture name="BF idle dance instance 10000" x="0" y="0" width="100" height="100"/>
+  <SubTexture name="BF idle dance instance 20000" x="100" y="0" width="100" height="100"/>
+</TextureAtlas>`;
+    const parsed = parseSparrowXml(xml);
+    expect(parsed.imagePath).toBe("bf & gf.png");
+    expect(parsed.totalSubTextures).toBe(3);
+    expect(parsed.animations.map((a) => a.prefix)).toEqual([
+      "BF idle dance instance 1",
+      "BF idle dance instance 2",
+    ]);
+    expect(parsed.animations[0].frames.map((f) => f.name)).toEqual([
+      "BF idle dance instance 10000",
+      "BF idle dance instance 10002",
+    ]);
+    expect(parsed.animations[0].originOffsetX).toBe(8);
+    expect(parsed.animations[0].frames[1].flipX).toBe(true);
   });
 });
